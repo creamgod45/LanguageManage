@@ -1303,7 +1303,13 @@ internal class LocalizationManagerPanel(
         if (rows.isEmpty()) return showError(message("error.select.entry"))
         if (rows.size > 100) return showError(message("error.ai.batch.limit", 100))
         val settings = LanguageManagerSettings.getInstance()
-        val token = AiProviderCredentialStore.getToken()
+        // The keychain can block for seconds, so load it off the EDT and then resume this action.
+        val token =
+            AiProviderCredentialStore.cachedToken()
+                ?: run {
+                    AiProviderCredentialStore.loadTokenAsync { translateSelectedWithAi() }
+                    return
+                }
         if (settings.aiEndpoint.isBlank() || settings.aiModel.isBlank() || token.isBlank()) {
             return showError(message("error.ai.settings.required"))
         }

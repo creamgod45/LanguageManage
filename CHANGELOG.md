@@ -1,5 +1,17 @@
 # Language Manager Changelog
 
+## 1.9.4
+
+### English
+
+- Fix the IDE freezing for about 12 seconds when opening **Settings → Tools → LanguageManager** (RustRover reported "Freeze in EDT"). The AI provider token was read from the system keychain on the UI thread, and a slow macOS Keychain blocked the whole IDE. The token is now loaded on a background thread (the field stays disabled until it arrives), `isModified` uses the in-memory copy, saving writes to the keychain in the background, and **AI Translate** loads the token off the UI thread before it runs. An unloaded token is never overwritten when you press Apply.
+
+---
+
+### 繁體中文
+
+- 修正開啟「**Settings → Tools → LanguageManager**」時 IDE 凍結約 12 秒的問題（RustRover 偵測到「Freeze in EDT」）。AI 供應商 token 原本在 UI 執行緒從系統 Keychain 讀取，macOS Keychain 回應緩慢時會卡住整個 IDE。現在 token 改在背景執行緒載入（載入完成前欄位會停用），`isModified` 使用記憶體中的副本，儲存時在背景寫入 Keychain，「**AI 翻譯**」也會先在背景載入 token 再執行。尚未載入完成時按下套用，不會覆寫原有 token。
+
 ## 1.9.3
 
 ### English
