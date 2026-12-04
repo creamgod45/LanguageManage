@@ -60,6 +60,8 @@ class LanguageManagerSettingsConfigurable(
     private var aiModelField: JBTextField? = null
     private var aiTemperatureField: JBTextField? = null
     private var aiTokenField: JBPasswordField? = null
+    private var loadedAiToken: String? = null
+    private var tokenLoadGeneration = 0
 
     override fun getDisplayName(): String = message("settings.display.name")
 
@@ -199,7 +201,8 @@ class LanguageManagerSettingsConfigurable(
             aiEndpointField?.text?.trim() != settings.aiEndpoint ||
             aiModelField?.text?.trim() != settings.aiModel ||
             aiTemperatureField?.text?.trim() != settings.aiTemperature ||
-            aiTokenField?.password?.concatToString().orEmpty() != AiProviderCredentialStore.getToken()
+            // Never reads the keychain here: isModified runs on the EDT. Unloaded token counts as unchanged.
+            loadedAiToken?.let { aiTokenField?.password?.concatToString().orEmpty() != it } == true
     }
 
     override fun apply() {
@@ -240,7 +243,11 @@ class LanguageManagerSettingsConfigurable(
         settings.aiEndpoint = aiEndpointField?.text.orEmpty()
         settings.aiModel = aiModelField?.text.orEmpty()
         settings.aiTemperature = aiTemperatureField?.text.orEmpty()
-        AiProviderCredentialStore.setToken(aiTokenField?.password?.concatToString().orEmpty())
+        if (loadedAiToken != null) {
+            val token = aiTokenField?.password?.concatToString().orEmpty()
+            loadedAiToken = token
+            AiProviderCredentialStore.setTokenAsync(token)
+        }
         if (languageChanged || issueVisibilityChanged || quickInlineEditChanged) LanguageManagerToolWindowFactory.refreshOpenToolWindows()
     }
 
@@ -264,12 +271,35 @@ class LanguageManagerSettingsConfigurable(
         aiEndpointField?.text = settings.aiEndpoint
         aiModelField?.text = settings.aiModel
         aiTemperatureField?.text = settings.aiTemperature
-        aiTokenField?.text = AiProviderCredentialStore.getToken()
+        loadAiTokenAsync()
         updateParentLevelsEnabled()
         updateEditorKeyHoverDelayEnabled()
     }
 
+    private fun loadAiTokenAsync() {
+        val field = aiTokenField ?: return
+        val generation = ++tokenLoadGeneration
+        loadedAiToken = null
+        val cachedToken = AiProviderCredentialStore.cachedToken()
+        if (cachedToken != null) {
+            field.text = cachedToken
+            field.isEnabled = true
+            loadedAiToken = cachedToken
+            return
+        }
+        field.text = ""
+        field.isEnabled = false
+        AiProviderCredentialStore.loadTokenAsync { token ->
+            if (generation != tokenLoadGeneration || aiTokenField !== field) return@loadTokenAsync
+            field.text = token
+            field.isEnabled = true
+            loadedAiToken = token
+        }
+    }
+
     override fun disposeUIResources() {
+        tokenLoadGeneration++
+        loadedAiToken = null
         languageBox = null
         basePathModeBox = null
         parentLevelsSpinner = null
