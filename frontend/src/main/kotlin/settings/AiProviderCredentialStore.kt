@@ -4,12 +4,15 @@ import com.intellij.credentialStore.CredentialAttributes
 import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.diagnostic.logger
+import org.jetbrains.annotations.TestOnly
 
 /**
  * Keeps the AI token in the IDE password safe. Native keychains (notably macOS) can block for many
  * seconds, so the EDT must only use [cachedToken], [loadTokenAsync] and [setTokenAsync].
  */
 internal object AiProviderCredentialStore {
+    private val LOG = logger<AiProviderCredentialStore>()
     private val attributes = CredentialAttributes("LanguageManager AI Provider API Token")
 
     @Volatile
@@ -38,6 +41,12 @@ internal object AiProviderCredentialStore {
         cached = token
         ApplicationManager.getApplication().executeOnPooledThread {
             runCatching { PasswordSafe.instance.setPassword(attributes, token.ifBlank { null }) }
+                .onFailure { LOG.warn("Could not save the AI provider token to the credential store", it) }
         }
+    }
+
+    @TestOnly
+    internal fun resetCacheForTest() {
+        cached = null
     }
 }

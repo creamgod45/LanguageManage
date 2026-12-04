@@ -11,12 +11,14 @@ import kotlin.test.assertTrue
 class AiProviderCredentialStoreTest {
     @Test
     fun `cached token never touches the keychain and is empty before the first load`() {
+        AiProviderCredentialStore.resetCacheForTest()
         assertNull(AiProviderCredentialStore.cachedToken())
     }
 
     @Test
     fun `settings page does not read the keychain synchronously on the EDT`() {
-        val root = Path.of("src/main/kotlin")
+        // Gradle runs from the module directory; IDE runners may start from the repository root.
+        val root = listOf("src/main/kotlin", "frontend/src/main/kotlin").map(Path::of).first(Files::isDirectory)
         val configurable = Files.readString(root.resolve("settings/LanguageManagerSettingsConfigurable.kt"))
         val panel = Files.readString(root.resolve("localization/LocalizationManagerPanel.kt"))
 
